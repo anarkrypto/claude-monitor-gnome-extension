@@ -35,7 +35,7 @@ account.
 
 ## Requirements
 
-- GNOME Shell 45 or 46 (ES modules, libsoup 3). GNOME 42–44 needs the last legacy-imports commit, `361a7c0`.
+- GNOME Shell 45 to 50 (ES modules, libsoup 3). GNOME 42–44 needs the last legacy-imports commit, `361a7c0`.
 - Claude Code, signed in (the extension reads its credentials; it never writes them)
 - A terminal emulator, for Switch Account — `gnome-terminal`, `kgx`, `konsole`,
   `xfce4-terminal`, `alacritty`, `kitty`, `xterm` or `x-terminal-emulator`
