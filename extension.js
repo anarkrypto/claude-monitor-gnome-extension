@@ -1,15 +1,12 @@
 /* extension.js — lifecycle: build the indicator, keep it fresh, tear down. */
 
-'use strict';
+import GLib from 'gi://GLib';
 
-const { GLib } = imports.gi;
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 
-const Main = imports.ui.main;
-const ExtensionUtils = imports.misc.extensionUtils;
-
-const Me = ExtensionUtils.getCurrentExtension();
-const Indicator = Me.imports.indicator;
-const Usage = Me.imports.usage;
+import * as Indicator from './indicator.js';
+import * as Usage from './usage.js';
 
 /* This poll is what bounds staleness. The endpoint returns no rate-limit
  * headers to calibrate against, and Claude Code — which owns it — asks far
@@ -40,11 +37,18 @@ function scheduleRefresh() {
     });
 }
 
-function init() {
+export default class ClaudeMonitorExtension extends Extension {
+    enable() {
+        start(this.path);
+    }
+
+    disable() {
+        stop();
+    }
 }
 
-function enable() {
-    indicator = new Indicator.ClaudeMonitorIndicator(Me.path);
+function start(extensionPath) {
+    indicator = new Indicator.ClaudeMonitorIndicator(extensionPath);
     Main.panel.addToStatusArea('claude-monitor', indicator);
 
     indicator.refresh();
@@ -63,7 +67,7 @@ function enable() {
     tokenWatcher = Usage.watchToken(() => indicator.onTokenChanged());
 }
 
-function disable() {
+function stop() {
     if (accountWatcher) {
         accountWatcher.cancel();
         accountWatcher = null;

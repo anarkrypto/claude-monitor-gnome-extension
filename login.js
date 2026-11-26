@@ -6,18 +6,18 @@
 
 'use strict';
 
-const { GLib } = imports.gi;
+import GLib from 'gi://GLib';
 
 /* A login shell, because gnome-shell's environment does not include
  * ~/.local/bin, where the Claude Code CLI usually lives. The pause keeps the
  * window up long enough to read the result. */
-var LOGIN_COMMAND =
+export const LOGIN_COMMAND =
     'claude auth login; ' +
     'echo; read -n1 -r -p "Press any key to close this window..."';
 
 /* First installed terminal wins. gnome-terminal leads because its `--`
  * separator takes a real argv, where `-e` variants need a quoted string. */
-var TERMINALS = [
+export const TERMINALS = [
     { bin: 'gnome-terminal', argv: cmd => ['gnome-terminal', '--', 'bash', '-lc', cmd] },
     { bin: 'kgx', argv: cmd => ['kgx', '--', 'bash', '-lc', cmd] },
     { bin: 'konsole', argv: cmd => ['konsole', '-e', 'bash', '-lc', cmd] },
@@ -32,7 +32,7 @@ var TERMINALS = [
 ];
 
 /* Returns true if a terminal was launched. */
-var openLogin = function () {
+export function openLogin() {
     for (const terminal of TERMINALS) {
         if (!GLib.find_program_in_path(terminal.bin))
             continue;
@@ -55,4 +55,4 @@ var openLogin = function () {
     }
 
     return false;
-};
+}

@@ -8,16 +8,15 @@
 
 'use strict';
 
-imports.gi.versions.Soup = '2.4';
-
-const { Gio, GLib, Soup } = imports.gi;
-const ByteArray = imports.byteArray;
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Soup from 'gi://Soup?version=3.0';
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
 const REQUEST_TIMEOUT = 15;
 
 /* Error codes the UI knows how to phrase. */
-var Err = {
+export const Err = {
     NO_AUTH: 'no-auth',
     EXPIRED: 'expired',
     OFFLINE: 'offline',
@@ -35,7 +34,7 @@ const BACKOFF_MIN_MS = 2 * 60 * 1000;
 const BACKOFF_MAX_MS = 30 * 60 * 1000;
 const BACKOFF_JITTER = 0.2;
 
-var backoff = {
+export const backoff = {
     untilMs: 0,
     stepMs: 0,
 
@@ -75,7 +74,7 @@ var backoff = {
 /* ~/.claude.json and ~/.claude/.credentials.json are written separately, so a
  * login can present a new email alongside a token that has not been written
  * yet. Worst case three extra requests, only ever on a switch. */
-var SWITCH_RETRY_DELAYS_MS = [2000, 5000, 10000];
+export const SWITCH_RETRY_DELAYS_MS = [2000, 5000, 10000];
 
 /* How long to wait before retrying a post-switch fetch, or null to stop.
  *
@@ -95,7 +94,7 @@ var SWITCH_RETRY_DELAYS_MS = [2000, 5000, 10000];
  *
  * Lives here rather than in indicator.js so the harness can cover exhaustion
  * and the non-retryable errors — indicator.js needs St and a running Shell. */
-var switchRetryDelayMs = function (error, attempt, identity) {
+export const switchRetryDelayMs = function (error, attempt, identity) {
     if (identity === null)
         return null;
     if (error !== Err.EXPIRED && error !== Err.NO_AUTH)
@@ -113,7 +112,7 @@ var switchRetryDelayMs = function (error, attempt, identity) {
  * ------------------------------------------------------------------ */
 
 /* Thresholds are exclusive: 90 is still "warn", 91 is "crit". */
-var severityClass = function (percent) {
+export const severityClass = function (percent) {
     if (!Number.isFinite(percent))
         return 'none';
     if (percent > 90)
@@ -131,7 +130,7 @@ var severityClass = function (percent) {
  * deliberately stricter: the same account moved between organisations gets
  * different limits, so the organisation belongs in the identity. The email
  * fallback exists for accounts whose profile has not been fetched yet. */
-var accountIdentity = function (oauthAccount) {
+export const accountIdentity = function (oauthAccount) {
     if (!oauthAccount || typeof oauthAccount !== 'object')
         return null;
 
@@ -161,7 +160,7 @@ var accountIdentity = function (oauthAccount) {
  *
  * This decision lives here rather than in indicator.js so it can be tested
  * under plain gjs — indicator.js needs St and a running Shell. */
-var identityTransition = function (hasAdopted, adopted, current) {
+export const identityTransition = function (hasAdopted, adopted, current) {
     /* undefined means the account file could not be read — no information,
      * which is not the same as being signed out. Reading a torn or unreadable
      * file as a sign-out cost a spurious clear plus a forced request, and
@@ -182,7 +181,7 @@ var identityTransition = function (hasAdopted, adopted, current) {
  * stricter than the data it has. An unstamped cache is accepted because the
  * field is optional in Claude Code's schema and there is nothing to
  * contradict; a stamped one with no account to compare against is not. */
-var cacheBelongsTo = function (cache, accountUuid) {
+export const cacheBelongsTo = function (cache, accountUuid) {
     if (!cache || typeof cache !== 'object')
         return false;
 
@@ -228,7 +227,7 @@ function _isFableScope(entry) {
 /* Accepts either the live API response or the `utilization` object cached in
  * ~/.claude.json — both carry the same inner shape. Falls back to the
  * top-level five_hour/seven_day keys if `limits` is missing. */
-var parseUtilization = function (payload) {
+export const parseUtilization = function (payload) {
     if (!payload || typeof payload !== 'object')
         return null;
 
@@ -250,7 +249,7 @@ var parseUtilization = function (payload) {
 
 /* The API emits microsecond precision ("...:00.479416+00:00"), which is more
  * fractional digits than Date.parse is specified to accept. */
-var formatResetIn = function (isoString, nowMs) {
+export const formatResetIn = function (isoString, nowMs) {
     if (!isoString)
         return null;
 
@@ -279,7 +278,7 @@ var formatResetIn = function (isoString, nowMs) {
  * therefore does NOT mean the cached utilization changed, and rendering it
  * unconditionally will overwrite fresher live data with an older reading.
  * Only a strictly newer cache may replace what is already on screen. */
-var cacheSupersedes = function (cachedAtMs, displayedAtMs) {
+export const cacheSupersedes = function (cachedAtMs, displayedAtMs) {
     const cached = Number(cachedAtMs);
     if (!Number.isFinite(cached) || cached <= 0)
         return false;
@@ -304,7 +303,7 @@ var cacheSupersedes = function (cachedAtMs, displayedAtMs) {
  *     it outright. Switching back to an account whose cache is still on disk
  *     loses that shortcut, which is the safe direction to be wrong in.
  */
-var cacheFloor = function (displayedAtMs, switchedAtMs) {
+export const cacheFloor = function (displayedAtMs, switchedAtMs) {
     const displayed = Number(displayedAtMs);
     const switched = Number(switchedAtMs);
 
@@ -335,7 +334,7 @@ var cacheFloor = function (displayedAtMs, switchedAtMs) {
  *
  * Lives here rather than in indicator.js so the harness can cover it —
  * indicator.js needs St and a running Shell. */
-var refreshSuperseded = function (cacheOnly, started, current) {
+export const refreshSuperseded = function (cacheOnly, started, current) {
     if (!started || !current)
         return false;
 
@@ -365,7 +364,7 @@ var refreshSuperseded = function (cacheOnly, started, current) {
  *
  * Lives here rather than in readToken so the boundary cases are assertions
  * rather than paths only an expired login could reach. */
-var tokenState = function (oauth, nowMs) {
+export const tokenState = function (oauth, nowMs) {
     if (!oauth || typeof oauth !== 'object')
         return 'signed-out';
 
@@ -406,14 +405,14 @@ var tokenState = function (oauth, nowMs) {
  * A running switch ladder is excluded because it is already retrying on its own
  * schedule and owns the status row while it does — a second request racing it
  * would render numbers under a "Loading…" row it does not control. */
-var tokenChangeWarrantsFetch = function (displayedError, switchLadderActive) {
+export const tokenChangeWarrantsFetch = function (displayedError, switchLadderActive) {
     if (switchLadderActive)
         return false;
 
     return displayedError === Err.EXPIRED || displayedError === Err.NO_AUTH;
 };
 
-var formatAge = function (ageMs) {
+export const formatAge = function (ageMs) {
     const minutes = Math.floor(ageMs / 60000);
     if (minutes < 1)
         return 'just now';
@@ -444,7 +443,7 @@ var formatAge = function (ageMs) {
  * rename), but it also has a documented non-atomic fallback path, and reading
  * a torn file as a sign-out is a silent, self-amplifying failure — see
  * readAccount. */
-function _readJson(path) {
+export function _readJson(path) {
     return new Promise(resolve => {
         const file = Gio.File.new_for_path(path);
         file.load_contents_async(null, (source, result) => {
@@ -455,7 +454,7 @@ function _readJson(path) {
                     resolve(undefined);
                     return;
                 }
-                text = ByteArray.toString(contents);
+                text = new TextDecoder().decode(contents);
             } catch (e) {
                 const absent = typeof e.matches === 'function' &&
                     e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND);
@@ -473,11 +472,11 @@ function _readJson(path) {
     });
 }
 
-function accountPath() {
+export function accountPath() {
     return GLib.build_filenamev([GLib.get_home_dir(), '.claude.json']);
 }
 
-function tokenPath() {
+export function tokenPath() {
     return GLib.build_filenamev([
         GLib.get_home_dir(), '.claude', '.credentials.json',
     ]);
@@ -490,7 +489,7 @@ function tokenPath() {
  * directory and filtering on the name. Asserted in the suite rather than
  * assumed, because a monitor that quietly stopped after the first replacement
  * would look exactly like a file that never changes again. */
-var _watchFile = function (path, onChanged, debounceMs) {
+export const _watchFile = function (path, onChanged, debounceMs) {
     let monitor = null;
     let pendingId = 0;
 
@@ -528,8 +527,8 @@ var _watchFile = function (path, onChanged, debounceMs) {
  * so watching the file gives a near-instant update during active use at no API
  * cost. The same file carries plenty of unrelated state that changes often,
  * hence the debounce. */
-var watchAccount = function (onChanged, debounceMs = 2000) {
-    return _watchFile(accountPath(), onChanged, debounceMs);
+export const watchAccount = function (onChanged, debounceMs = 2000) {
+    return _watchFile(seams.accountPath(), onChanged, debounceMs);
 };
 
 /* The other file, and the other reason to watch one. This one carries no usage
@@ -537,8 +536,8 @@ var watchAccount = function (onChanged, debounceMs = 2000) {
  * an auth fault, and until it was watched the panel's only way out of one was
  * to wait for the next poll. See tokenChangeWarrantsFetch for why a write here
  * does not always earn a request. */
-var watchToken = function (onChanged, debounceMs = 2000) {
-    return _watchFile(tokenPath(), onChanged, debounceMs);
+export const watchToken = function (onChanged, debounceMs = 2000) {
+    return _watchFile(seams.tokenPath(), onChanged, debounceMs);
 };
 
 /* One read of ~/.claude.json yields the signed-in email, an identity to compare
@@ -550,8 +549,8 @@ var watchToken = function (onChanged, debounceMs = 2000) {
  * the second cost a spurious panel clear plus a forced request, poisoned the
  * adopted identity so the next good read spent another one, and inside a
  * post-switch retry ladder reported a successful login as a dead token. */
-var readAccount = function () {
-    const path = accountPath();
+export const readAccount = function () {
+    const path = seams.accountPath();
 
     return _readJson(path).then(data => {
         if (data === undefined)
@@ -582,8 +581,8 @@ var readAccount = function () {
  * there, identity drives control flow and a torn read must decide nothing. Here
  * the only decision is whether to send a request, and there is no token to send
  * either way. The post-switch ladder already retries the state this produces. */
-var readToken = function () {
-    return _readJson(tokenPath()).then(data => {
+export const readToken = function () {
+    return _readJson(seams.tokenPath()).then(data => {
         const oauth = data && data.claudeAiOauth;
         const state = tokenState(oauth, Date.now());
 
@@ -609,16 +608,21 @@ function _httpSession() {
     return _session;
 }
 
-var closeSession = function () {
+export const closeSession = function () {
     if (_session !== null) {
         _session.abort();
         _session = null;
     }
 };
 
-var fetchLive = function (token) {
+export const fetchLive = function (token) {
     return new Promise(resolve => {
-        const message = Soup.Message.new('GET', USAGE_URL);
+        let message = null;
+        try {
+            message = Soup.Message.new('GET', USAGE_URL);
+        } catch (e) {
+            message = null;
+        }
         if (!message) {
             resolve({ error: Err.OFFLINE });
             return;
@@ -628,8 +632,19 @@ var fetchLive = function (token) {
         message.request_headers.append('anthropic-beta', 'oauth-2025-04-20');
         message.request_headers.append('Accept', 'application/json');
 
-        _httpSession().queue_message(message, (_session_, msg) => {
-            const status = msg.status_code;
+        _httpSession().send_and_read_async(message, GLib.PRIORITY_DEFAULT, null, (session, result) => {
+            /* Soup 3 reports transport failures — DNS, TLS, timeout, and the
+             * abort closeSession issues — by throwing here, where Soup 2 handed
+             * back a pseudo status code. Either way it is "unreachable". */
+            let bytes = null;
+            try {
+                bytes = session.send_and_read_finish(result);
+            } catch (e) {
+                resolve({ error: Err.OFFLINE });
+                return;
+            }
+
+            const status = message.get_status();
 
             if (status === 401 || status === 403) {
                 resolve({ error: Err.EXPIRED });
@@ -638,7 +653,7 @@ var fetchLive = function (token) {
             if (status === 429) {
                 let retryAfter = null;
                 try {
-                    retryAfter = msg.response_headers.get_one('retry-after');
+                    retryAfter = message.get_response_headers().get_one('retry-after');
                 } catch (e) {
                     retryAfter = null;
                 }
@@ -663,7 +678,7 @@ var fetchLive = function (token) {
 
             let payload = null;
             try {
-                payload = JSON.parse(msg.response_body.data);
+                payload = JSON.parse(new TextDecoder().decode(bytes.get_data()));
             } catch (e) {
                 resolve({ error: Err.OFFLINE });
                 return;
@@ -673,6 +688,19 @@ var fetchLive = function (token) {
             resolve(usage ? { usage } : { error: Err.OFFLINE });
         });
     });
+};
+
+/* The IO functions fetchUsage and the watchers reach through, gathered on one
+ * object so the suite can swap them. Under the legacy imports a module's
+ * top-level bindings were properties of the module object and could be
+ * replaced from outside; an ES module's exports are read-only, so the internal
+ * calls go through here instead. */
+export const seams = {
+    accountPath,
+    tokenPath,
+    readAccount,
+    readToken,
+    fetchLive,
 };
 
 /* ------------------------------------------------------------------ *
@@ -712,13 +740,13 @@ var fetchLive = function (token) {
  * unreachable, but falling back to one from *before* an account switch means
  * rendering another account's numbers — see cacheFloor.
  */
-var fetchUsage = function ({
+export const fetchUsage = function ({
     force = false,
     cacheOnly = false,
     notOlderThanMs = 0,
     cacheFloorMs = 0,
 } = {}) {
-    return readAccount().then(account => {
+    return seams.readAccount().then(account => {
         const fallback = error => {
             const nowMs = Date.now();
             const cached = parseUtilization(account.cached);
@@ -780,7 +808,7 @@ var fetchUsage = function ({
         if (!force && backoff.active(Date.now()))
             return fallback(Err.RATE_LIMITED);
 
-        return readToken().then(credentials => {
+        return seams.readToken().then(credentials => {
             /* The file already knows. Sending a token it says is dead spends a
              * request to be told 401 — which is how a suspended machine used to
              * greet every morning. */
@@ -789,7 +817,7 @@ var fetchUsage = function ({
             if (credentials.state !== 'usable')
                 return fallback(Err.NO_AUTH);
 
-            return fetchLive(credentials.token).then(result => {
+            return seams.fetchLive(credentials.token).then(result => {
                 if (result.error)
                     return fallback(result.error);
 

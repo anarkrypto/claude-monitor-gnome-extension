@@ -35,7 +35,7 @@ account.
 
 ## Requirements
 
-- GNOME Shell 42
+- GNOME Shell 45 or 46 (ES modules, libsoup 3). GNOME 42–44 needs the last legacy-imports commit, `361a7c0`.
 - Claude Code, signed in (the extension reads its credentials; it never writes them)
 - A terminal emulator, for Switch Account — `gnome-terminal`, `kgx`, `konsole`,
   `xfce4-terminal`, `alacritty`, `kitty`, `xterm` or `x-terminal-emulator`
@@ -201,15 +201,15 @@ panel foreground instead, like a standard status icon, delete the CSS rule.
 `gjs`:
 
 ```sh
-gjs test/run-tests.js    # 248 assertions, no network, no credentials
-gjs test/smoke-live.js   # real end-to-end run: prints what the panel would show
+gjs -m test/run-tests.js    # 248 assertions, no network, no credentials
+gjs -m test/smoke-live.js   # real end-to-end run: prints what the panel would show
 ```
 
 `run-tests.js` covers parsing, the five_hour/seven_day fallback, Fable scope
 matching, colour thresholds, time formatting, account-switch detection, and the
 terminal argv table — a typo there would otherwise only surface the day someone
 clicks Switch Account. Its last section is asynchronous: it stubs `usage.js`'s
-own file and HTTP functions through the module object to assert what
+own file and HTTP functions through `Usage.seams` to assert what
 `fetchUsage` returns on each of its paths. `smoke-live.js` asserts nothing; it
 exists so the file and HTTP half can be checked without restarting the Shell.
 

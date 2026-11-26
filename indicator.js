@@ -2,15 +2,18 @@
 
 'use strict';
 
-const { Clutter, Gio, GLib, GObject, St } = imports.gi;
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
+import St from 'gi://St';
 
-const Main = imports.ui.main;
-const PanelMenu = imports.ui.panelMenu;
-const PopupMenu = imports.ui.popupMenu;
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
-const Me = imports.misc.extensionUtils.getCurrentExtension();
-const Login = Me.imports.login;
-const Usage = Me.imports.usage;
+import * as Login from './login.js';
+import * as Usage from './usage.js';
 
 const SEVERITIES = ['ok', 'mid', 'warn', 'crit', 'none'];
 
@@ -64,7 +67,7 @@ function _row(labelText) {
     return { item, detail, value };
 }
 
-var ClaudeMonitorIndicator = GObject.registerClass(
+export const ClaudeMonitorIndicator = GObject.registerClass(
 class ClaudeMonitorIndicator extends PanelMenu.Button {
     _init(extensionPath) {
         super._init(0.0, 'Claude Monitor');

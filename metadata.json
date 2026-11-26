@@ -2,7 +2,7 @@
   "uuid": "claude-monitor@anarkrypto",
   "name": "Claude Monitor",
   "description": "Shows Claude Code session and weekly usage limits in the top bar.",
-  "shell-version": ["42"],
+  "shell-version": ["45", "46"],
   "url": "https://github.com/anarkrypto/claude-monitor-gnome-extension",
   "version": 1
 }

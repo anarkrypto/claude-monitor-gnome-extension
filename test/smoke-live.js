@@ -1,21 +1,17 @@
-#!/usr/bin/env gjs
+#!/usr/bin/env -S gjs -m
 /* smoke-live.js — runs the real fetchUsage() chain (files + HTTP) outside
  * GNOME Shell and prints exactly what the indicator would render.
  *
- *   cd claude-monitor-gnome-extension && gjs test/smoke-live.js
+ *   cd claude-monitor-gnome-extension && gjs -m test/smoke-live.js
  *
  * Touches the network and reads your real credentials. Unlike run-tests.js it
  * asserts nothing — it is here so the IO half can be checked without
  * restarting the Shell.
  */
 
-'use strict';
+import GLib from 'gi://GLib';
 
-const { GLib } = imports.gi;
-
-imports.searchPath.unshift(GLib.get_current_dir());
-
-const Usage = imports.usage;
+import * as Usage from '../usage.js';
 
 const loop = GLib.MainLoop.new(null, false);
 

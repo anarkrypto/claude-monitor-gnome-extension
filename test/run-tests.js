@@ -1,17 +1,17 @@
-#!/usr/bin/env gjs
+#!/usr/bin/env -S gjs -m
 /* run-tests.js — exercises the pure half of usage.js outside GNOME Shell.
  *
- *   cd claude-monitor-gnome-extension && gjs test/run-tests.js
+ *   cd claude-monitor-gnome-extension && gjs -m test/run-tests.js
  */
 
-'use strict';
+import GdkPixbuf from 'gi://GdkPixbuf?version=2.0';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import System from 'system';
 
-const { Gio, GLib } = imports.gi;
-
-imports.searchPath.unshift(GLib.get_current_dir());
-
-const Usage = imports.usage;
-const Fixtures = imports.test.fixtures;
+import * as Login from '../login.js';
+import * as Usage from '../usage.js';
+import * as Fixtures from './fixtures.js';
 
 let passed = 0;
 const failures = [];
@@ -576,8 +576,6 @@ Usage.backoff.reset();
 
 /* --- login: terminal table ------------------------------------------ */
 
-const Login = imports.login;
-
 check('login: command invokes the auth subcommand',
     Login.LOGIN_COMMAND.indexOf('claude auth login') === 0, true);
 check('login: command pauses so the result stays readable',
@@ -608,9 +606,6 @@ for (const terminal of Login.TERMINALS) {
  * This caught a real regression: gdk-pixbuf sniffs the format from a 256 byte
  * window at the head of the file, and an attribution comment ahead of the
  * <svg> root pushed it to byte 262 — six bytes too far. */
-
-imports.gi.versions.GdkPixbuf = '2.0';
-const GdkPixbuf = imports.gi.GdkPixbuf;
 
 const ICON_PATH = 'icons/claude-monitor-symbolic.svg';
 
@@ -643,31 +638,30 @@ if (iconPixbuf) {
  * return path including the `skip` shape a fresh login arrives in, was until
  * now verified only by a reader having read the code.
  *
- * usage.js declares everything with top-level `var`/`function`, and GJS's
- * legacy imports make those properties of the module object, so fetchUsage's
- * internal calls to readAccount/readToken/fetchLive resolve through it and
- * assigning to `Usage.readAccount` really does replace what fetchUsage calls.
- * Verified on this checkout, not assumed.
+ * An ES module's exports cannot be reassigned from outside, so usage.js routes
+ * fetchUsage's internal calls to readAccount/readToken/fetchLive — and the
+ * path lookups behind them — through `Usage.seams`. Assigning to
+ * `Usage.seams.readAccount` really does replace what fetchUsage calls.
  *
  * These run after the synchronous checks and report into the same tally. */
 
 const REAL = {
-    accountPath: Usage.accountPath,
-    tokenPath: Usage.tokenPath,
-    readAccount: Usage.readAccount,
-    readToken: Usage.readToken,
-    fetchLive: Usage.fetchLive,
+    accountPath: Usage.seams.accountPath,
+    tokenPath: Usage.seams.tokenPath,
+    readAccount: Usage.seams.readAccount,
+    readToken: Usage.seams.readToken,
+    fetchLive: Usage.seams.fetchLive,
 };
 
 /* Each step installs only the stubs it needs; this puts the rest back, so a
  * step that wants the real readAccount (reading a real file through a stubbed
  * accountPath) gets it regardless of what ran before. */
 function resetStubs() {
-    Usage.accountPath = REAL.accountPath;
-    Usage.tokenPath = REAL.tokenPath;
-    Usage.readAccount = REAL.readAccount;
-    Usage.readToken = REAL.readToken;
-    Usage.fetchLive = REAL.fetchLive;
+    Usage.seams.accountPath = REAL.accountPath;
+    Usage.seams.tokenPath = REAL.tokenPath;
+    Usage.seams.readAccount = REAL.readAccount;
+    Usage.seams.readToken = REAL.readToken;
+    Usage.seams.fetchLive = REAL.fetchLive;
     Usage.backoff.reset();
 }
 
@@ -740,7 +734,7 @@ function newAccount(overrides) {
  * the rendering shape would never see the switch at all. */
 function skipShapeCarriesIdentity() {
     resetStubs();
-    Usage.readAccount = () => Promise.resolve(newAccount({}));
+    Usage.seams.readAccount = () => Promise.resolve(newAccount({}));
 
     return Usage.fetchUsage({ cacheOnly: true }).then(result => {
         check('async: a cache-only read with nothing to render skips',
@@ -752,9 +746,9 @@ function skipShapeCarriesIdentity() {
 
 function liveShapeCarriesIdentity() {
     resetStubs();
-    Usage.readAccount = () => Promise.resolve(newAccount({}));
-    Usage.readToken = () => Promise.resolve({ state: 'usable', token: 'token' });
-    Usage.fetchLive = () => Promise.resolve({
+    Usage.seams.readAccount = () => Promise.resolve(newAccount({}));
+    Usage.seams.readToken = () => Promise.resolve({ state: 'usable', token: 'token' });
+    Usage.seams.fetchLive = () => Promise.resolve({
         usage: Usage.parseUtilization(Fixtures.LIVE_RESPONSE),
     });
 
@@ -768,8 +762,8 @@ function liveShapeCarriesIdentity() {
 
 function fallbackShapesCarryIdentity() {
     resetStubs();
-    Usage.readToken = () => Promise.resolve({ state: 'signed-out', token: null });
-    Usage.readAccount = () => Promise.resolve(newAccount({
+    Usage.seams.readToken = () => Promise.resolve({ state: 'signed-out', token: null });
+    Usage.seams.readAccount = () => Promise.resolve(newAccount({
         cached: Fixtures.CACHED_UTILIZATION,
         cachedAtMs: Date.now() - A_CACHE_AGE_MS,
     }));
@@ -784,7 +778,7 @@ function fallbackShapesCarryIdentity() {
 
         /* The no-cache fallback is the shape a login with no token yet takes,
          * and it is what the post-switch retry ladder reads its identity off. */
-        Usage.readAccount = () => Promise.resolve(newAccount({}));
+        Usage.seams.readAccount = () => Promise.resolve(newAccount({}));
         return Usage.fetchUsage();
     }).then(result => {
         check('async: identity travels on the no-cache fallback shape',
@@ -819,9 +813,9 @@ function readAccountDisownsForeignCache() {
     const foreignPath = writeTemp('foreign-cache.json', claudeJson('a1'));
     const ownPath = writeTemp('own-cache.json', claudeJson('a2'));
 
-    Usage.accountPath = () => foreignPath;
+    Usage.seams.accountPath = () => foreignPath;
 
-    return Usage.readAccount().then(account => {
+    return Usage.seams.readAccount().then(account => {
         check('async: a foreign-stamped cache is dropped end-to-end',
             account.cached, null);
         /* The timestamp has to go with it, or the age label would describe a
@@ -832,8 +826,8 @@ function readAccountDisownsForeignCache() {
             account.identity, 'a2:o2');
         check('async: and so is its email', account.email, 'new@example.com');
 
-        Usage.accountPath = () => ownPath;
-        return Usage.readAccount();
+        Usage.seams.accountPath = () => ownPath;
+        return Usage.seams.readAccount();
     }).then(account => {
         check('async: our own cache survives the same read',
             account.cached !== null, true);
@@ -888,17 +882,17 @@ function readAccountReportsUnreadableAsUnknown() {
     const tornPath = writeTemp('torn-account.json', '{"oauthAccount": {"accou');
     const missingPath = GLib.build_filenamev([TMP_DIR, 'no-account.json']);
 
-    Usage.accountPath = () => tornPath;
+    Usage.seams.accountPath = () => tornPath;
 
-    return Usage.readAccount().then(account => {
+    return Usage.seams.readAccount().then(account => {
         check('async: an unreadable account file yields no identity at all',
             account.identity === undefined, true);
         /* The whole point: the same call site, told apart downstream. */
         check('async: ...which the transition reads as no information',
             Usage.identityTransition(true, 'a1:o1', account.identity), 'unknown');
 
-        Usage.accountPath = () => missingPath;
-        return Usage.readAccount();
+        Usage.seams.accountPath = () => missingPath;
+        return Usage.seams.readAccount();
     }).then(account => {
         check('async: an absent account file is a real signed-out state',
             account.identity, null);
@@ -913,12 +907,12 @@ function readAccountReportsUnreadableAsUnknown() {
  * account we had just left. */
 function theFallbackRefusesAPreSwitchCache() {
     resetStubs();
-    Usage.readToken = () => Promise.resolve({ state: 'signed-out', token: null });
+    Usage.seams.readToken = () => Promise.resolve({ state: 'signed-out', token: null });
 
     const cachedAtMs = Date.now() - A_CACHE_AGE_MS;
     const switchedAtMs = cachedAtMs + 60 * 1000;
 
-    Usage.readAccount = () => Promise.resolve(newAccount({
+    Usage.seams.readAccount = () => Promise.resolve(newAccount({
         cached: Fixtures.CACHED_UTILIZATION,
         cachedAtMs,
     }));
@@ -949,7 +943,7 @@ function aCacheOnlyReadRefusesAPreSwitchCache() {
 
     const cachedAtMs = Date.now() - A_CACHE_AGE_MS;
 
-    Usage.readAccount = () => Promise.resolve(newAccount({
+    Usage.seams.readAccount = () => Promise.resolve(newAccount({
         cached: Fixtures.CACHED_UTILIZATION,
         cachedAtMs,
     }));
@@ -977,8 +971,8 @@ function anExpiredTokenCostsNoRequest() {
     resetStubs();
 
     let dispatched = 0;
-    Usage.readAccount = () => Promise.resolve(newAccount({}));
-    Usage.fetchLive = () => {
+    Usage.seams.readAccount = () => Promise.resolve(newAccount({}));
+    Usage.seams.fetchLive = () => {
         dispatched++;
         return Promise.resolve({ usage: Usage.parseUtilization(Fixtures.LIVE_RESPONSE) });
     };
@@ -1006,7 +1000,7 @@ function anExpiredTokenCostsNoRequest() {
         refreshTokenExpiresAt: nowMs + 30 * 24 * AN_HOUR,
     });
 
-    Usage.tokenPath = () => expiredPath;
+    Usage.seams.tokenPath = () => expiredPath;
 
     return Usage.fetchUsage().then(result => {
         check('async: an expired token reports expired', result.error, Usage.Err.EXPIRED);
@@ -1015,7 +1009,7 @@ function anExpiredTokenCostsNoRequest() {
          * suspended machine wakes up on. */
         check('async: ...and the identity still travels', result.identity, 'a2:o2');
 
-        Usage.tokenPath = () => deadPath;
+        Usage.seams.tokenPath = () => deadPath;
         return Usage.fetchUsage();
     }).then(result => {
         /* The only case where telling someone to sign in again is the truth. */
@@ -1023,7 +1017,7 @@ function anExpiredTokenCostsNoRequest() {
             result.error, Usage.Err.NO_AUTH);
         check('async: ...also without spending a request', dispatched, 0);
 
-        Usage.tokenPath = () => livePath;
+        Usage.seams.tokenPath = () => livePath;
         return Usage.fetchUsage();
     }).then(result => {
         check('async: a live token still reaches the API', result.source, 'live');
@@ -1031,7 +1025,7 @@ function anExpiredTokenCostsNoRequest() {
 
         /* An absent credentials file is the ordinary signed-out state, and it
          * must not start looking like an expired token. */
-        Usage.tokenPath = () => GLib.build_filenamev([TMP_DIR, 'no-credentials.json']);
+        Usage.seams.tokenPath = () => GLib.build_filenamev([TMP_DIR, 'no-credentials.json']);
         return Usage.fetchUsage();
     }).then(result => {
         check('async: no credentials file at all reads as not signed in',
@@ -1090,9 +1084,9 @@ function theWatchedPathsAreTheRightTwo() {
     resetStubs();
 
     check('async: the account watcher reads ~/.claude.json',
-        Usage.accountPath().endsWith('/.claude.json'), true);
+        Usage.seams.accountPath().endsWith('/.claude.json'), true);
     check('async: the token watcher reads ~/.claude/.credentials.json',
-        Usage.tokenPath().endsWith('/.claude/.credentials.json'), true);
+        Usage.seams.tokenPath().endsWith('/.claude/.credentials.json'), true);
 
     return Promise.resolve();
 }
@@ -1146,4 +1140,4 @@ sequence(ASYNC_CHECKS).catch(error => {
 loop.run();
 
 if (exitCode !== 0)
-    imports.system.exit(1);
+    System.exit(1);
